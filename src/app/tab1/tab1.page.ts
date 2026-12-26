@@ -1,5 +1,4 @@
 import { Component } from '@angular/core';
-import { Clipboard } from '@ionic-native/clipboard/ngx';
 import { AlertController, LoadingController, ToastController } from '@ionic/angular';
 import { environment } from 'src/environments/environment';
 
