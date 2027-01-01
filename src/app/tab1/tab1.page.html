@@ -11,18 +11,6 @@
 
 <ion-content [fullscreen]="true">
   <div class="page-container">
-    <ion-list *ngIf="datas.length > 0" class="data-list">
-      <ion-item *ngFor="let item of datas">
-        <div *ngIf="item.id_package === ''">
-          {{ item.id_package }}
-        </div>
-        <div *ngIf="item.package_name !== ''" class="package-row">
-          <ion-checkbox slot="start"></ion-checkbox>
-          <ion-label>{{ item.package_name }}</ion-label>
-        </div>
-      </ion-item>
-    </ion-list>
-
     <div class="hero-banner">
       <div class="hero-icon">
         <ion-icon name="chatbubble-ellipses-outline"></ion-icon>
@@ -41,7 +29,8 @@
               name="con"
               type="tel"
               inputmode="numeric"
-              [(ngModel)]="dataurl.con"
+              [(ngModel)]="con"
+              (ngModelChange)="saveLastInput()"
               placeholder="62">
             </ion-input>
           </ion-item>
@@ -55,7 +44,8 @@
               name="no"
               type="tel"
               inputmode="tel"
-              [(ngModel)]="dataurl.no"
+              [(ngModel)]="no"
+              (ngModelChange)="saveLastInput()"
               placeholder="082xxx / +62xxx"
               clearInput="true">
             </ion-input>
@@ -67,11 +57,15 @@
             <ion-icon name="link-outline" slot="start"></ion-icon>
             Convert
           </ion-button>
-          <ion-button expand="block" fill="solid" color="success" (click)="open_link()">
+          <ion-button expand="block" fill="solid" color="success" (click)="openLink()">
             <ion-icon name="logo-whatsapp" slot="start"></ion-icon>
             Open WA
           </ion-button>
-          <ion-button expand="block" fill="outline" color="medium" class="clear-btn" (click)="clear()">
+          <ion-button expand="block" fill="outline" color="primary" (click)="promptSave()">
+            <ion-icon name="bookmark-outline" slot="start"></ion-icon>
+            Simpan
+          </ion-button>
+          <ion-button expand="block" fill="outline" color="medium" (click)="clear()">
             <ion-icon name="trash-outline" slot="start"></ion-icon>
             Clear
           </ion-button>
@@ -83,12 +77,12 @@
       <ion-card-content>
         <div class="result-header">
           <span class="field-label">Link WhatsApp</span>
-          <ion-badge *ngIf="dataurl.url && dataurl.url !== 'url'" color="success">Siap</ion-badge>
+          <ion-badge *ngIf="url" color="success">Siap</ion-badge>
         </div>
         <ion-item lines="none" class="styled-input result-input">
           <ion-input
             readonly="true"
-            [value]="dataurl.url === 'url' ? '' : dataurl.url"
+            [value]="url"
             placeholder="https://wa.me/62...">
           </ion-input>
         </ion-item>
@@ -97,12 +91,40 @@
           fill="outline"
           color="primary"
           class="copy-btn"
-          [disabled]="!dataurl.url || dataurl.url === 'url'"
-          [cdkCopyToClipboard]="dataurl.url"
-          (click)="presentToast_copy('bottom')">
+          [disabled]="!url"
+          (click)="copyLink(url)">
           <ion-icon name="copy-outline" slot="start"></ion-icon>
           Copy to Clipboard
         </ion-button>
+      </ion-card-content>
+    </ion-card>
+
+    <ion-card class="contacts-card">
+      <ion-card-content>
+        <div class="result-header">
+          <span class="field-label">Nomor Tersimpan</span>
+          <ion-badge *ngIf="contacts.length" color="primary">{{ contacts.length }}</ion-badge>
+        </div>
+
+        <p *ngIf="!contacts.length" class="contacts-empty">
+          Belum ada nomor tersimpan. Isi nomor di atas lalu tekan Simpan.
+        </p>
+
+        <div *ngFor="let contact of contacts; trackBy: trackByNumber" class="contact-item">
+          <div class="contact-info">
+            <div class="contact-name">{{ contact.name }}</div>
+            <div class="contact-number">+{{ contact.number }}</div>
+          </div>
+          <ion-button fill="clear" color="success" [attr.aria-label]="'Buka WhatsApp ' + contact.name" (click)="openContact(contact)">
+            <ion-icon name="logo-whatsapp" slot="icon-only"></ion-icon>
+          </ion-button>
+          <ion-button fill="clear" color="primary" [attr.aria-label]="'Salin link ' + contact.name" (click)="copyContact(contact)">
+            <ion-icon name="copy-outline" slot="icon-only"></ion-icon>
+          </ion-button>
+          <ion-button fill="clear" color="danger" [attr.aria-label]="'Hapus ' + contact.name" (click)="confirmDelete(contact)">
+            <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
+          </ion-button>
+        </div>
       </ion-card-content>
     </ion-card>
 
@@ -116,6 +138,10 @@
         <div class="guide-item">
           <ion-icon name="logo-whatsapp" color="success"></ion-icon>
           <span><strong>Open WA</strong>: Langsung membuka chat di WhatsApp</span>
+        </div>
+        <div class="guide-item">
+          <ion-icon name="bookmark-outline" color="primary"></ion-icon>
+          <span><strong>Simpan</strong>: Menyimpan nomor beserta nama ke daftar</span>
         </div>
         <div class="guide-item">
           <ion-icon name="trash-outline" color="medium"></ion-icon>

@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
-import { AlertController, LoadingController, ToastController } from '@ionic/angular';
-import { environment } from 'src/environments/environment';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { AlertController, ToastController } from '@ionic/angular';
+import { SavedContact, StorageService } from '../services/storage.service';
 
 @Component({
   selector: 'app-tab1',
@@ -8,143 +9,168 @@ import { environment } from 'src/environments/environment';
   styleUrls: ['tab1.page.scss']
 })
 export class Tab1Page {
-  // loading:any;
-  public datas=([] as any[]);
-  dataurl={
-    url:'url',
-    no:'',
-    con:'62',
+  con: string;
+  no: string;
+  url = '';
+  contacts: SavedContact[];
+
+  constructor(
+    private alertController: AlertController,
+    private toastController: ToastController,
+    private clipboard: Clipboard,
+    private storage: StorageService
+  ) {
+    const last = this.storage.getLastInput();
+    this.con = last.con;
+    this.no = last.no;
+    this.contacts = this.storage.getContacts();
   }
 
-  constructor(private alertController: AlertController,
-    private loadingCtrl: LoadingController,
-    private toastController: ToastController) {}
+  saveLastInput() {
+    this.storage.setLastInput({ con: this.con ?? '', no: this.no ?? '' });
+  }
 
-  // copyString(){
-  //   this.clipboard.copy('sda');
-  // }
+  clear() {
+    this.no = '';
+    this.saveLastInput();
+  }
 
-  async presentToast_copy(position: 'top' | 'middle' | 'bottom') {
+  convert() {
+    const number = this.getFullNumber();
+    if (number) {
+      this.url = this.buildLink(number);
+    }
+  }
+
+  openLink() {
+    const number = this.getFullNumber();
+    if (number) {
+      this.url = this.buildLink(number);
+      window.open(this.url);
+    }
+  }
+
+  copyLink(url: string) {
+    const copied = this.clipboard.copy(url);
+    this.showToast(copied ? 'Link berhasil disalin' : 'Gagal menyalin link');
+  }
+
+  async promptSave() {
+    const number = this.getFullNumber();
+    if (!number) {
+      return;
+    }
+
+    const existing = this.contacts.find(c => c.number === number);
+    const alert = await this.alertController.create({
+      header: existing ? 'Ubah Nama' : 'Simpan Nomor',
+      subHeader: '+' + number,
+      inputs: [{
+        name: 'name',
+        type: 'text',
+        placeholder: 'Nama',
+        value: existing?.name ?? '',
+        attributes: { maxlength: 50 }
+      }],
+      buttons: [
+        { text: 'Batal', role: 'cancel' },
+        { text: 'Simpan', handler: (data: { name: string }) => this.saveContact(data.name, number) }
+      ],
+    });
+
+    await alert.present();
+  }
+
+  /** Returns false when the name is empty, which keeps the dialog open. */
+  saveContact(name: string, number: string): boolean {
+    const trimmed = (name ?? '').trim();
+    if (!trimmed) {
+      this.showToast('Nama wajib diisi');
+      return false;
+    }
+
+    const contacts = [...this.contacts.filter(c => c.number !== number), { name: trimmed, number }]
+      .sort((a, b) => a.name.localeCompare(b.name));
+    this.updateContacts(contacts, 'Nomor disimpan');
+    return true;
+  }
+
+  openContact(contact: SavedContact) {
+    window.open(this.buildLink(contact.number));
+  }
+
+  copyContact(contact: SavedContact) {
+    this.copyLink(this.buildLink(contact.number));
+  }
+
+  async confirmDelete(contact: SavedContact) {
+    const alert = await this.alertController.create({
+      header: 'Hapus Nomor?',
+      subHeader: contact.name,
+      message: '+' + contact.number,
+      buttons: [
+        { text: 'Batal', role: 'cancel' },
+        { text: 'Hapus', role: 'destructive', handler: () => this.deleteContact(contact) }
+      ],
+    });
+
+    await alert.present();
+  }
+
+  deleteContact(contact: SavedContact) {
+    this.updateContacts(this.contacts.filter(c => c.number !== contact.number), 'Nomor dihapus');
+  }
+
+  trackByNumber(_: number, contact: SavedContact) {
+    return contact.number;
+  }
+
+  private updateContacts(contacts: SavedContact[], message: string) {
+    if (this.storage.setContacts(contacts)) {
+      this.contacts = contacts;
+      this.showToast(message);
+    } else {
+      this.showToast('Gagal menyimpan ke penyimpanan');
+    }
+  }
+
+  private buildLink(number: string): string {
+    return 'https://wa.me/' + number;
+  }
+
+  /** Normalizes the input to an international number, or alerts and returns null. */
+  private getFullNumber(): string | null {
+    const con = (this.con ?? '').replace(/\D/g, '');
+    const no = (this.no ?? '').replace(/\D/g, '');
+
+    if (con && no.length > 1 && no.startsWith('0')) {
+      return con + no.substring(1);
+    }
+    if (con && no.length > con.length && no.startsWith(con)) {
+      return no;
+    }
+
+    this.showInvalidNumber();
+    return null;
+  }
+
+  private async showInvalidNumber() {
+    const alert = await this.alertController.create({
+      header: 'Nomor tidak valid',
+      message: 'Isi kode negara, lalu awali nomor dengan 0 atau kode negara tersebut (contoh: 08xxx / +62xxx).',
+      buttons: ['OK'],
+    });
+
+    await alert.present();
+  }
+
+  private async showToast(message: string) {
     const toast = await this.toastController.create({
-      message: 'Copy to clipboard success',
+      message,
       duration: 1500,
-      position: position
+      position: 'bottom'
     });
 
     await toast.present();
   }
-  
-  clear(){
-    this.dataurl.no='';
-  }
-  
-  open_link(){
-    const no=this.dataurl.no;
-    this.dataurl.no=this.dataurl.no.replace(/[- +-]/g,'');
-    // if(this.dataurl.no.substr(0,2) == '08'){
-    //   this.dataurl.no=this.dataurl.no.replace('08','628');
-    // }
-    // else if(this.dataurl.no.substr(0,2) == '+62'){
-    //   this.dataurl.no=this.dataurl.no.replace('+62','62');
-    // }
-
-    // if(this.dataurl.no.substr(0,2) != '62'){
-    //   this.presentAlert();
-    //   return;
-    // }
-
-    if(this.dataurl.no.substr(0,1) == '0'){
-      this.dataurl.no=this.dataurl.con+this.dataurl.no.substr(1);
-    }else if(this.dataurl.no.substr(0,2) != this.dataurl.con){
-      this.presentAlert();
-      return;
-    }
-
-    this.dataurl.url='https://wa.me/'+this.dataurl.no;
-    this.dataurl.no=no;
-    window.open(this.dataurl.url);
-  }
-
-  async presentAlert() {
-    const alert = await this.alertController.create({
-      header: 'Alert',
-      subHeader: 'Invalid number!',
-      message: 'Number must be start with  08/+62/62/country code.',
-      buttons: ['OK'],
-    });
-
-    await alert.present();
-  }
-
-  async presentAlert2(text:any) {
-    const alert = await this.alertController.create({
-      header: 'Alert',
-      // subHeader: 'Invalid number!',
-      message: text,
-      buttons: ['OK'],
-    });
-
-    await alert.present();
-  }
-
-  async load_fakegps(){
-    const loading = await this.loadingCtrl.create({
-      message: 'Loading..',
-      spinner: 'bubbles',
-    });
-    await loading.present();
-
-    fetch(`${environment.baseUrl}/get_fakegps`)
-    .then(async response => {
-      if (response.ok) {
-        const data = await response.json();
-        console.log(data.data)
-        this.datas=data.data
-        loading.dismiss();
-        this.presentAlert2('eror');
-      }
-    })
-    .catch(e => {
-      this.presentAlert2('eror');
-      loading.dismiss();
-    })
-
-
-  }
-  
-  async convert(){
-    const loading = await this.loadingCtrl.create({
-      message: 'Loading..',
-      spinner: 'bubbles',
-    });
-    await loading.present();
-    const no=this.dataurl.no;
-    this.dataurl.no=this.dataurl.no.replace(/[- +-]/g,'');
-    // if(this.dataurl.no.substr(0,2) == '08'){
-    //   this.dataurl.no=this.dataurl.no.replace('08','628');
-    // }
-    // else if(this.dataurl.no.substr(0,2) == '+62'){
-    //   this.dataurl.no=this.dataurl.no.replace('+62','62');
-    // }
-
-    // if(this.dataurl.no.substr(0,2) != '62'){
-    //   this.presentAlert();
-    //   return;
-    // }
-
-    if(this.dataurl.no.substr(0,1) == '0'){
-      this.dataurl.no=this.dataurl.con+this.dataurl.no.substr(1);
-    }else if(this.dataurl.no.substr(0,2) != this.dataurl.con){
-      loading.dismiss();
-      this.presentAlert();
-      return;
-    }
-    loading.dismiss();
-
-    this.dataurl.url='https://wa.me/'+this.dataurl.no;
-    this.dataurl.no=no;
-
-    // this.load_fakegps()
-  }
-  
 }
